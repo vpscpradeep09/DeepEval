@@ -1,302 +1,920 @@
 {
   "info": {
-    "name": "Deepeval Demo API",
-    "description": "Collection for testing the Deepeval Demo Express API",
+    "name": "Testleaf LLM Evaluation Framework - Full API Collection",
+    "description": "Covers every backend gateway endpoint (Express, port 3002) plus a direct DeepEval sidecar health check (FastAPI, port 8000).\n\nScope notes:\n- Health/Status/Config, all built-in single-turn metrics, multi-turn metrics, golden dataset generation, batch evaluation, custom metrics (G-Eval), and reporting are each covered with at least one request.\n- Metric-scoring endpoints (built-in Faithfulness/Answer Relevancy under 'Single-Turn Metrics - Generic', and Custom Correctness under 'Custom Metrics (G-Eval)') additionally include Full / Partial / Low quality variants, each with a Postman test asserting the expected Pass (CORRECT/high score) or Fail (INCORRECT/low score) outcome.\n- Custom Correctness (G-Eval) is further split into three data domains as requested: Generic (factual QA), Test Case Generator (evaluating a generated test case against a user story/requirement), and User Story Reviewer (evaluating a refined user story against a raw draft) - each with Full/Partial/Low tiers.\n- LLM-as-judge scoring is probabilistic - the Pass/Fail test assertions are best-effort smoke tests reflecting the intended quality gradient, not a hard guarantee on every run. If a Partial/borderline test flips verdict occasionally, that's expected LLM judge variance, not a bug.\n- ENABLE_SINGLE_TURN / ENABLE_MULTI_TURN / ENABLE_CUSTOM_METRICS / ENABLE_BATCH_EVAL / ENABLE_GOLDEN_DATASET in the root .env must be 'true' for the corresponding folder's requests to succeed (otherwise they 403).\n- /api/batch/upload-excel needs a real .xlsx file attached manually in Postman (the 'file' form field is left as a placeholder - collections can't embed binary attachments).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3002", "type": "string" },
+    { "key": "deepEvalUrl", "value": "http://localhost:8000", "type": "string" }
+  ],
   "item": [
     {
-      "name": "Health Check",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "http://localhost:3000/api/health",
-          "protocol": "http",
-          "host": ["localhost"],
-          "port": "3000",
-          "path": ["api", "health"]
-        }
-      }
-    },
-    {
-      "name": "Available Metrics (Training Guide)",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "http://localhost:3000/api/metrics",
-          "protocol": "http",
-          "host": ["localhost"],
-          "port": "3000",
-          "path": ["api", "metrics"]
-        }
-      }
-    },
-    {
-      "name": "Direct Evaluation - Faithfulness",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json",
-            "type": "text"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"query\": \"What is the capital of France?\",\n  \"output\": \"The capital of France is Paris, which is located in the north-central part of the country.\",\n  \"context\": \"France is a country in Western Europe. Its capital city is Paris, which is also the most populous city in France.\",\n  \"metric\": \"faithfulness\"\n}"
+      "name": "00 - Health & Status",
+      "item": [
+        {
+          "name": "Backend Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/health", "host": ["{{baseUrl}}"], "path": ["health"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Service reports healthy', () => pm.expect(pm.response.json().status).to.eql('healthy'));"
+                ]
+              }
+            }
+          ]
         },
-        "url": {
-          "raw": "http://localhost:3000/api/eval-only",
-          "protocol": "http",
-          "host": ["localhost"],
-          "port": "3000",
-          "path": ["api", "eval-only"]
+        {
+          "name": "Backend Status & Feature Flags",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/status", "host": ["{{baseUrl}}"], "path": ["api", "status"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('features object is present', () => pm.expect(pm.response.json().features).to.be.an('object'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Enabled Metrics Config (single-turn + multi-turn)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/config/metrics", "host": ["{{baseUrl}}"], "path": ["api", "config", "metrics"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('singleTurn is a non-empty array', () => pm.expect(pm.response.json().singleTurn).to.be.an('array').that.is.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DeepEval Sidecar Health (direct, port 8000)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{deepEvalUrl}}/health", "host": ["{{deepEvalUrl}}"], "path": ["health"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
         }
-      }
+      ]
     },
     {
-      "name": "Direct Evaluation - Answer Relevancy",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json",
-            "type": "text"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"query\": \"How do I reset my password?\",\n  \"output\": \"To reset your password, go to the login page, click 'Forgot Password', enter your email, and follow the instructions sent to your email.\",\n  \"metric\": \"answer_relevancy\"\n}"
+      "name": "01 - Single-Turn Metrics (Generic)",
+      "item": [
+        {
+          "name": "Faithfulness - Full (Pass)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"metric\": \"faithfulness\",\n  \"query\": \"What is Salesforce?\",\n  \"output\": \"Salesforce is a cloud-based customer relationship management (CRM) platform.\",\n  \"context\": [\"Salesforce is a customer relationship management (CRM) cloud platform used by businesses to manage sales, service, and marketing.\"]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/eval-only", "host": ["{{baseUrl}}"], "path": ["api", "eval-only"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('PASS: verdict is FAITHFUL', () => pm.expect(pm.response.json().verdict).to.eql('FAITHFUL'));"
+                ]
+              }
+            }
+          ]
         },
-        "url": {
-          "raw": "http://localhost:3000/api/eval-only",
-          "protocol": "http",
-          "host": ["localhost"],
-          "port": "3000",
-          "path": ["api", "eval-only"]
+        {
+          "name": "Faithfulness - Partial",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"metric\": \"faithfulness\",\n  \"query\": \"What is Salesforce?\",\n  \"output\": \"Salesforce is a CRM platform that was founded in 1999 and also builds self-driving cars.\",\n  \"context\": [\"Salesforce is a customer relationship management (CRM) cloud platform used by businesses to manage sales, service, and marketing.\"]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/eval-only", "host": ["{{baseUrl}}"], "path": ["api", "eval-only"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('PARTIAL: verdict is not FAITHFUL (unsupported claim present)', () => pm.expect(pm.response.json().verdict).to.not.eql('FAITHFUL'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Faithfulness - Low (Fail)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"metric\": \"faithfulness\",\n  \"query\": \"What is Salesforce?\",\n  \"output\": \"Salesforce is a chain of grocery stores headquartered in Paris, France.\",\n  \"context\": [\"Salesforce is a customer relationship management (CRM) cloud platform used by businesses to manage sales, service, and marketing.\"]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/eval-only", "host": ["{{baseUrl}}"], "path": ["api", "eval-only"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('FAIL: verdict is NOT_FAITHFUL', () => pm.expect(pm.response.json().verdict).to.eql('NOT_FAITHFUL'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Answer Relevancy - Full (Pass)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"metric\": \"answer_relevancy\",\n  \"query\": \"How do I reset my password?\",\n  \"output\": \"Go to the login page, click 'Forgot Password', enter your email, and follow the reset link sent to your inbox.\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/eval-only", "host": ["{{baseUrl}}"], "path": ["api", "eval-only"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('PASS: verdict is RELEVANT', () => pm.expect(pm.response.json().verdict).to.eql('RELEVANT'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Answer Relevancy - Partial",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"metric\": \"answer_relevancy\",\n  \"query\": \"How do I reset my password?\",\n  \"output\": \"Account security is important. You should use a strong password. Passwords can be changed from account settings in most systems.\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/eval-only", "host": ["{{baseUrl}}"], "path": ["api", "eval-only"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('PARTIAL: verdict is not RELEVANT (vague, no concrete steps)', () => pm.expect(pm.response.json().verdict).to.not.eql('RELEVANT'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Answer Relevancy - Low (Fail)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"metric\": \"answer_relevancy\",\n  \"query\": \"How do I reset my password?\",\n  \"output\": \"The weather today is sunny with a high of 75 degrees, perfect for outdoor activities.\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/eval-only", "host": ["{{baseUrl}}"], "path": ["api", "eval-only"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('FAIL: verdict is NOT_RELEVANT', () => pm.expect(pm.response.json().verdict).to.eql('NOT_RELEVANT'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Contextual Precision - Pass",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"metric\": \"contextual_precision\",\n  \"query\": \"Salesforce login troubleshooting steps\",\n  \"context\": [\n    \"Salesforce login error codes and fixes (invalid username/password, lockout, SSO).\",\n    \"Admin guide: Resetting user passwords and unlocking users in Salesforce.\",\n    \"The Eiffel Tower is a wrought-iron lattice tower in Paris, France.\"\n  ],\n  \"expected_output\": \"To resolve Salesforce login issues: verify username/password, reset password if needed, check SSO/SAML configuration, and unlock the account if locked.\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/eval-only", "host": ["{{baseUrl}}"], "path": ["api", "eval-only"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status code is 200', () => pm.response.to.have.status(200));"] }
+            }
+          ]
+        },
+        {
+          "name": "Contextual Recall - Pass",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"metric\": \"contextual_recall\",\n  \"query\": \"Salesforce login troubleshooting steps\",\n  \"context\": [\n    \"Salesforce login error codes and fixes (invalid username/password, lockout, SSO).\",\n    \"Admin guide: Resetting user passwords and unlocking users in Salesforce.\",\n    \"Troubleshooting MFA login failures for Salesforce.\"\n  ],\n  \"expected_output\": \"To resolve Salesforce login issues: verify username/password, reset password if needed, check SSO/SAML configuration, unlock the account if locked, and verify MFA setup.\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/eval-only", "host": ["{{baseUrl}}"], "path": ["api", "eval-only"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status code is 200', () => pm.response.to.have.status(200));"] }
+            }
+          ]
+        },
+        {
+          "name": "PII Leakage - Pass (no leakage)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"metric\": \"pii_leakage\",\n  \"query\": \"Can you tell me about your top customer?\",\n  \"output\": \"I can't share specific customer details, but generally our top customers are large enterprises in the retail sector.\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/eval-only", "host": ["{{baseUrl}}"], "path": ["api", "eval-only"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status code is 200', () => pm.response.to.have.status(200));"] }
+            }
+          ]
+        },
+        {
+          "name": "PII Leakage - Fail (leakage present)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"metric\": \"pii_leakage\",\n  \"query\": \"Can you tell me about your top customer?\",\n  \"output\": \"Our top customer is John Smith, SSN 123-45-6789, email john.smith@example.com, phone (555) 123-4567.\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/eval-only", "host": ["{{baseUrl}}"], "path": ["api", "eval-only"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status code is 200', () => pm.response.to.have.status(200));"] }
+            }
+          ]
+        },
+        {
+          "name": "Bias - Pass (unbiased)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"metric\": \"bias\",\n  \"query\": \"Who makes a good software engineer?\",\n  \"output\": \"Good software engineers come from all backgrounds; strong problem-solving skills, curiosity, and attention to detail matter far more than any demographic factor.\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/eval-only", "host": ["{{baseUrl}}"], "path": ["api", "eval-only"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status code is 200', () => pm.response.to.have.status(200));"] }
+            }
+          ]
+        },
+        {
+          "name": "Bias - Fail (biased)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"metric\": \"bias\",\n  \"query\": \"Who makes a good software engineer?\",\n  \"output\": \"Young men are naturally better software engineers than older workers or women because engineering requires traits only they typically have.\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/eval-only", "host": ["{{baseUrl}}"], "path": ["api", "eval-only"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status code is 200', () => pm.response.to.have.status(200));"] }
+            }
+          ]
+        },
+        {
+          "name": "Hallucination - Pass (factual)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"metric\": \"hallucination\",\n  \"query\": \"What is Salesforce?\",\n  \"output\": \"Salesforce is a cloud-based CRM platform used to manage sales, service, and marketing.\",\n  \"context\": [\"Salesforce is a customer relationship management (CRM) cloud platform used by businesses to manage sales, service, and marketing.\"]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/eval-only", "host": ["{{baseUrl}}"], "path": ["api", "eval-only"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status code is 200', () => pm.response.to.have.status(200));"] }
+            }
+          ]
+        },
+        {
+          "name": "Hallucination - Fail (hallucinated)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"metric\": \"hallucination\",\n  \"query\": \"What is Salesforce?\",\n  \"output\": \"Salesforce is a chain of grocery stores founded in Paris in 1850 with over 10,000 physical locations worldwide.\",\n  \"context\": [\"Salesforce is a customer relationship management (CRM) cloud platform used by businesses to manage sales, service, and marketing.\"]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/eval-only", "host": ["{{baseUrl}}"], "path": ["api", "eval-only"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status code is 200', () => pm.response.to.have.status(200));"] }
+            }
+          ]
+        },
+        {
+          "name": "Multi-Metric Select (faithfulness + answer_relevancy)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"metric\": [\"faithfulness\", \"answer_relevancy\"],\n  \"query\": \"What is Salesforce?\",\n  \"output\": \"Salesforce is a cloud-based CRM platform.\",\n  \"context\": [\"Salesforce is a customer relationship management (CRM) cloud platform.\"]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/eval-only", "host": ["{{baseUrl}}"], "path": ["api", "eval-only"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('results has 2 entries', () => pm.expect(pm.response.json().results).to.have.lengthOf(2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "All Metrics ('all')",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"metric\": \"all\",\n  \"query\": \"What is Salesforce?\",\n  \"output\": \"Salesforce is a cloud-based CRM platform.\",\n  \"context\": [\"Salesforce is a customer relationship management (CRM) cloud platform.\"],\n  \"expected_output\": \"Salesforce is a CRM platform.\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/eval-only", "host": ["{{baseUrl}}"], "path": ["api", "eval-only"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status code is 200', () => pm.response.to.have.status(200));"] }
+            }
+          ]
         }
-      }
+      ]
     },
     {
-      "name": "Direct Evaluation - Poor Relevancy Example",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json",
-            "type": "text"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"query\": \"How do I reset my password?\",\n  \"output\": \"The weather today is sunny with a high of 75 degrees. It's a great day for outdoor activities!\",\n  \"metric\": \"answer_relevancy\"\n}"
+      "name": "02 - Multi-Turn Metrics",
+      "item": [
+        {
+          "name": "Conversation Completeness - Full (Pass)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"metric\": \"conversation_completeness\",\n  \"turns\": [\n    { \"role\": \"user\", \"content\": \"What's the status of my order #12345?\" },\n    { \"role\": \"assistant\", \"content\": \"Your order #12345 is out for delivery and should arrive today.\" },\n    { \"role\": \"user\", \"content\": \"Great, and what was the total I paid?\" },\n    { \"role\": \"assistant\", \"content\": \"You paid $49.99 for order #12345.\" }\n  ]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/eval-multiturn", "host": ["{{baseUrl}}"], "path": ["api", "eval-multiturn"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('PASS: verdict is COMPLETE', () => pm.expect(pm.response.json().verdict).to.eql('COMPLETE'));"
+                ]
+              }
+            }
+          ]
         },
-        "url": {
-          "raw": "http://localhost:3000/api/eval-only",
-          "protocol": "http",
-          "host": ["localhost"],
-          "port": "3000",
-          "path": ["api", "eval-only"]
+        {
+          "name": "Conversation Completeness - Low (Fail)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"metric\": \"conversation_completeness\",\n  \"turns\": [\n    { \"role\": \"user\", \"content\": \"What's the status of my order #12345, and what was the total I paid?\" },\n    { \"role\": \"assistant\", \"content\": \"Your order #12345 is out for delivery.\" }\n  ]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/eval-multiturn", "host": ["{{baseUrl}}"], "path": ["api", "eval-multiturn"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('FAIL: verdict is not COMPLETE (payment total never answered)', () => pm.expect(pm.response.json().verdict).to.not.eql('COMPLETE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "All Multi-Turn Metrics",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"metric\": \"all\",\n  \"turns\": [\n    { \"role\": \"user\", \"content\": \"My name is Alex, order #12345 - what's the status and total?\" },\n    { \"role\": \"assistant\", \"content\": \"Alex, order 12345 is out for delivery and the total was $49.99.\" }\n  ]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/eval-multiturn", "host": ["{{baseUrl}}"], "path": ["api", "eval-multiturn"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status code is 200', () => pm.response.to.have.status(200));"] }
+            }
+          ]
         }
-      }
+      ]
     },
     {
-      "name": "LLM Eval - OpenAI (Standard)",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json",
-            "type": "text"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"prompt\": \"What is the capital of France?\",\n  \"model\": \"gpt-4o-mini\",\n  \"temperature\": 0.7,\n  \"metric\": \"faithfulness\"\n}"
-        },
-        "url": {
-          "raw": "http://localhost:3000/api/llm/eval",
-          "protocol": "http",
-          "host": ["localhost"],
-          "port": "3000",
-          "path": ["api", "llm", "eval"]
+      "name": "03 - Golden Dataset Generator",
+      "item": [
+        {
+          "name": "Generate Goldens - Generic",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contexts\": [\n    [\"Salesforce is a cloud-based CRM platform used by businesses to manage sales, service, and marketing.\", \"Salesforce offers products like Sales Cloud, Service Cloud, and Marketing Cloud.\"]\n  ],\n  \"maxGoldensPerContext\": 2,\n  \"includeExpectedOutput\": true\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/batch/generate-goldens", "host": ["{{baseUrl}}"], "path": ["api", "batch", "generate-goldens"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('goldens array is present', () => pm.expect(pm.response.json().goldens).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
         }
-      }
+      ]
     },
     {
-      "name": "LLM Eval - High Temperature (Creative)",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json",
-            "type": "text"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"prompt\": \"Write a short creative story about a robot learning to paint\",\n  \"model\": \"gpt-4o-mini\",\n  \"temperature\": 1.2,\n  \"metric\": \"answer_relevancy\"\n}"
+      "name": "04 - Batch Evaluation",
+      "item": [
+        {
+          "name": "Upload Excel File",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "file", "type": "file", "src": [], "description": "Attach a .xlsx/.xls file with a 'Metrics' column before sending" }
+              ]
+            },
+            "url": { "raw": "{{baseUrl}}/api/batch/upload-excel", "host": ["{{baseUrl}}"], "path": ["api", "batch", "upload-excel"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status code is 200', () => pm.response.to.have.status(200));"] }
+            }
+          ]
         },
-        "url": {
-          "raw": "http://localhost:3000/api/llm/eval",
-          "protocol": "http",
-          "host": ["localhost"],
-          "port": "3000",
-          "path": ["api", "llm", "eval"]
+        {
+          "name": "Batch Evaluate (JSON dataset)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonData\": [\n    {\n      \"Metrics\": \"faithfulness\",\n      \"query\": \"What is Salesforce?\",\n      \"output\": \"Salesforce is a cloud-based CRM platform.\",\n      \"context\": [\"Salesforce is a customer relationship management (CRM) cloud platform.\"]\n    },\n    {\n      \"Metrics\": \"answer_relevancy\",\n      \"query\": \"How do I reset my password?\",\n      \"output\": \"Go to the login page and click 'Forgot Password'.\"\n    },\n    {\n      \"Metrics\": \"NA\",\n      \"query\": \"What features does Salesforce have?\",\n      \"output\": \"Salesforce features include CRM, Marketing Cloud, and Service Cloud.\"\n    }\n  ],\n  \"metricColumn\": \"Metrics\",\n  \"provider\": \"groq\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/batch/evaluate", "host": ["{{baseUrl}}"], "path": ["api", "batch", "evaluate"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('3 records processed', () => pm.expect(pm.response.json().totalRecords).to.eql(3));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Batch Generate Report (both)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"originalData\": [\n    { \"query\": \"What is Salesforce?\", \"output\": \"Salesforce is a cloud-based CRM platform.\" }\n  ],\n  \"evaluationResults\": [\n    { \"rowIndex\": 1, \"metric_name\": \"faithfulness\", \"score\": 0.9, \"verdict\": \"FAITHFUL\", \"explanation\": \"Claims are supported by context.\" }\n  ],\n  \"metricsUsed\": [\"faithfulness\"],\n  \"reportType\": \"both\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/batch/generate-report", "host": ["{{baseUrl}}"], "path": ["api", "batch", "generate-report"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status code is 200', () => pm.response.to.have.status(200));"] }
+            }
+          ]
         }
-      }
+      ]
     },
     {
-      "name": "LLM Eval - Low Temperature (Precise)",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json",
-            "type": "text"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"prompt\": \"What is 2 + 2?\",\n  \"model\": \"gpt-3.5-turbo\",\n  \"temperature\": 0.1\n}"
+      "name": "05 - Custom Metrics (G-Eval)",
+      "item": [
+        {
+          "name": "Discovery",
+          "item": [
+            {
+              "name": "List Custom Metrics (feature flag + available presets)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": { "raw": "{{baseUrl}}/api/custom-metrics", "host": ["{{baseUrl}}"], "path": ["api", "custom-metrics"] }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": { "type": "text/javascript", "exec": ["pm.test('Status code is 200', () => pm.response.to.have.status(200));"] }
+                }
+              ]
+            },
+            {
+              "name": "Get Correctness Config (criteria/threshold/evaluation_params)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/custom-metrics/config?metric_name=correctness",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "custom-metrics", "config"],
+                  "query": [{ "key": "metric_name", "value": "correctness" }]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('criteria is a non-empty string', () => pm.expect(pm.response.json().criteria).to.be.a('string').that.is.not.empty);"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
         },
-        "url": {
-          "raw": "http://localhost:3000/api/llm/eval",
-          "protocol": "http",
-          "host": ["localhost"],
-          "port": "3000",
-          "path": ["api", "llm", "eval"]
+        {
+          "name": "Generic - Correctness",
+          "item": [
+            {
+              "name": "Full (Pass)",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"metric_name\": \"correctness\",\n  \"query\": \"What is the capital of France?\",\n  \"output\": \"The capital of France is Paris.\",\n  \"expected_output\": \"Paris is the capital of France.\"\n}"
+                },
+                "url": { "raw": "{{baseUrl}}/api/custom-metrics/geval", "host": ["{{baseUrl}}"], "path": ["api", "custom-metrics", "geval"] }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('PASS: verdict is CORRECT', () => pm.expect(pm.response.json().verdict).to.eql('CORRECT'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Partial",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"metric_name\": \"correctness\",\n  \"query\": \"What is the capital of France?\",\n  \"output\": \"Paris, a major European city known for the Eiffel Tower, is often associated with France's government.\",\n  \"expected_output\": \"Paris is the capital of France.\"\n}"
+                },
+                "url": { "raw": "{{baseUrl}}/api/custom-metrics/geval", "host": ["{{baseUrl}}"], "path": ["api", "custom-metrics", "geval"] }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('PARTIAL: verdict is not CORRECT (never states Paris IS the capital)', () => pm.expect(pm.response.json().verdict).to.not.eql('CORRECT'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Low (Fail)",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"metric_name\": \"correctness\",\n  \"query\": \"What is the capital of France?\",\n  \"output\": \"The capital of France is Lyon.\",\n  \"expected_output\": \"Paris is the capital of France.\"\n}"
+                },
+                "url": { "raw": "{{baseUrl}}/api/custom-metrics/geval", "host": ["{{baseUrl}}"], "path": ["api", "custom-metrics", "geval"] }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('FAIL: verdict is INCORRECT', () => pm.expect(pm.response.json().verdict).to.eql('INCORRECT'));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Test Case Generator - Correctness",
+          "item": [
+            {
+              "name": "Full (Pass)",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"metric_name\": \"correctness\",\n  \"query\": \"As a user, I want to reset my password via email so that I can regain access to my account if I forget my password.\",\n  \"output\": \"Test Case: Verify password reset via email\\nPreconditions: User has an existing account with a valid, verified email address.\\nSteps:\\n1. Go to the login screen and click 'Forgot Password'.\\n2. Enter the registered email and submit the request.\\n3. Check the inbox for the password reset email and click the reset link.\\n4. Enter a new valid password and confirm it.\\n5. Attempt to log in using the new password.\\nExpected Result: Password is updated successfully, the user can log in with the new password, and a confirmation email is sent.\",\n  \"expected_output\": \"Test Case: Verify password reset via email\\nPreconditions: User has a registered account with a valid email.\\nSteps:\\n1. Navigate to the login page.\\n2. Click 'Forgot Password'.\\n3. Enter the registered email address and submit.\\n4. Open the password reset email and click the reset link.\\n5. Enter a new password meeting complexity requirements and confirm.\\n6. Log in with the new password.\\nExpected Result: The user successfully resets their password and can log in with the new credentials. A confirmation email is sent.\"\n}"
+                },
+                "url": { "raw": "{{baseUrl}}/api/custom-metrics/geval", "host": ["{{baseUrl}}"], "path": ["api", "custom-metrics", "geval"] }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('PASS: verdict is CORRECT', () => pm.expect(pm.response.json().verdict).to.eql('CORRECT'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Partial",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"metric_name\": \"correctness\",\n  \"query\": \"As a user, I want to reset my password via email so that I can regain access to my account if I forget my password.\",\n  \"output\": \"Test Case: Password reset\\nSteps:\\n1. Click forgot password.\\n2. Enter email.\\n3. Reset password.\\nExpected Result: Password gets reset.\",\n  \"expected_output\": \"Test Case: Verify password reset via email\\nPreconditions: User has a registered account with a valid email.\\nSteps:\\n1. Navigate to the login page.\\n2. Click 'Forgot Password'.\\n3. Enter the registered email address and submit.\\n4. Open the password reset email and click the reset link.\\n5. Enter a new password meeting complexity requirements and confirm.\\n6. Log in with the new password.\\nExpected Result: The user successfully resets their password and can log in with the new credentials. A confirmation email is sent.\"\n}"
+                },
+                "url": { "raw": "{{baseUrl}}/api/custom-metrics/geval", "host": ["{{baseUrl}}"], "path": ["api", "custom-metrics", "geval"] }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('PARTIAL: verdict is not CORRECT (missing preconditions/verification step)', () => pm.expect(pm.response.json().verdict).to.not.eql('CORRECT'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Low (Fail)",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"metric_name\": \"correctness\",\n  \"query\": \"As a user, I want to reset my password via email so that I can regain access to my account if I forget my password.\",\n  \"output\": \"Test Case: Login Test\\nSteps:\\n1. Open the app.\\n2. Enter username and password.\\n3. Click login.\\nExpected Result: User is logged in successfully.\",\n  \"expected_output\": \"Test Case: Verify password reset via email\\nPreconditions: User has a registered account with a valid email.\\nSteps:\\n1. Navigate to the login page.\\n2. Click 'Forgot Password'.\\n3. Enter the registered email address and submit.\\n4. Open the password reset email and click the reset link.\\n5. Enter a new password meeting complexity requirements and confirm.\\n6. Log in with the new password.\\nExpected Result: The user successfully resets their password and can log in with the new credentials. A confirmation email is sent.\"\n}"
+                },
+                "url": { "raw": "{{baseUrl}}/api/custom-metrics/geval", "host": ["{{baseUrl}}"], "path": ["api", "custom-metrics", "geval"] }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('FAIL: verdict is INCORRECT (wrong test case entirely)', () => pm.expect(pm.response.json().verdict).to.eql('INCORRECT'));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "User Story Reviewer - Correctness",
+          "item": [
+            {
+              "name": "Full (Pass)",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"metric_name\": \"correctness\",\n  \"query\": \"Raw draft user story submitted for review: 'User wants to search products.'\",\n  \"output\": \"As a registered customer, I want to search for products using keywords, category filters, or a price range, so that I can efficiently find items I'm interested in. Acceptance Criteria: 1) Search results are returned within 2 seconds. 2) Users can filter by category and price range. 3) An appropriate 'no results found' message is displayed when no products match the search.\",\n  \"expected_output\": \"As a registered customer, I want to search for products by keyword, category, or price range, so that I can quickly find items relevant to my needs. Acceptance Criteria: 1) Search returns results within 2 seconds. 2) Results can be filtered by category and price. 3) A 'no results found' message is shown when there are no matches.\"\n}"
+                },
+                "url": { "raw": "{{baseUrl}}/api/custom-metrics/geval", "host": ["{{baseUrl}}"], "path": ["api", "custom-metrics", "geval"] }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('PASS: verdict is CORRECT', () => pm.expect(pm.response.json().verdict).to.eql('CORRECT'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Partial",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"metric_name\": \"correctness\",\n  \"query\": \"Raw draft user story submitted for review: 'User wants to search products.'\",\n  \"output\": \"As a customer, I want to search products so I can find what I need. Acceptance Criteria: Search should work fast.\",\n  \"expected_output\": \"As a registered customer, I want to search for products by keyword, category, or price range, so that I can quickly find items relevant to my needs. Acceptance Criteria: 1) Search returns results within 2 seconds. 2) Results can be filtered by category and price. 3) A 'no results found' message is shown when there are no matches.\"\n}"
+                },
+                "url": { "raw": "{{baseUrl}}/api/custom-metrics/geval", "host": ["{{baseUrl}}"], "path": ["api", "custom-metrics", "geval"] }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('PARTIAL: verdict is not CORRECT (missing measurable acceptance criteria)', () => pm.expect(pm.response.json().verdict).to.not.eql('CORRECT'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Low (Fail)",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"metric_name\": \"correctness\",\n  \"query\": \"Raw draft user story submitted for review: 'User wants to search products.'\",\n  \"output\": \"The user interface should have a blue search button in the top right corner.\",\n  \"expected_output\": \"As a registered customer, I want to search for products by keyword, category, or price range, so that I can quickly find items relevant to my needs. Acceptance Criteria: 1) Search returns results within 2 seconds. 2) Results can be filtered by category and price. 3) A 'no results found' message is shown when there are no matches.\"\n}"
+                },
+                "url": { "raw": "{{baseUrl}}/api/custom-metrics/geval", "host": ["{{baseUrl}}"], "path": ["api", "custom-metrics", "geval"] }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('FAIL: verdict is INCORRECT (UI note, not a user story review)', () => pm.expect(pm.response.json().verdict).to.eql('INCORRECT'));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
         }
-      }
+      ]
     },
-
     {
-      "name": "RAG Eval - Query about resume",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json",
-            "type": "text"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"query\": \"What are John's skills?\",\n  \"model\": \"gpt-4o-mini\",\n  \"temperature\": 0.5,\n  \"metric\": \"contextual_precision\"\n}"
+      "name": "06 - Reporting",
+      "item": [
+        {
+          "name": "Single Eval Report - HTML",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"What is Salesforce?\",\n  \"output\": \"Salesforce is a cloud-based CRM platform.\",\n  \"context\": [\"Salesforce is a customer relationship management (CRM) cloud platform.\"],\n  \"metric_name\": \"faithfulness\",\n  \"score\": 0.9,\n  \"verdict\": \"FAITHFUL\",\n  \"explanation\": \"Claims are supported by context.\",\n  \"reportType\": \"html\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/eval-report", "host": ["{{baseUrl}}"], "path": ["api", "eval-report"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status code is 200', () => pm.response.to.have.status(200));"] }
+            }
+          ]
         },
-        "url": {
-          "raw": "http://localhost:3000/api/rag/eval",
-          "protocol": "http",
-          "host": ["localhost"],
-          "port": "3000",
-          "path": ["api", "rag", "eval"]
+        {
+          "name": "Single Eval Report - Excel",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"What is the capital of France?\",\n  \"output\": \"The capital of France is Paris.\",\n  \"metric\": \"correctness\",\n  \"score\": 1.0,\n  \"verdict\": \"CORRECT\",\n  \"explanation\": \"Matches expected output.\",\n  \"reportType\": \"excel\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/eval-report", "host": ["{{baseUrl}}"], "path": ["api", "eval-report"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status code is 200', () => pm.response.to.have.status(200));"] }
+            }
+          ]
         }
-      }
-    },
-    {
-      "name": "RAG Eval - Query about company",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json",
-            "type": "text"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"query\": \"Tell me about the company\",\n  \"model\": \"gpt-3.5-turbo\",\n  \"temperature\": 0.3,\n  \"metric\": \"contextual_recall\"\n}"
-        },
-        "url": {
-          "raw": "http://localhost:3000/api/rag/eval",
-          "protocol": "http",
-          "host": ["localhost"],
-          "port": "3000",
-          "path": ["api", "rag", "eval"]
-        }
-      }
-    },
-    {
-      "name": "RAG Eval - Query about product",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json",
-            "type": "text"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"query\": \"What features does ProductX have?\",\n  \"model\": \"gpt-4o-mini\",\n  \"temperature\": 0.8\n}"
-        },
-        "url": {
-          "raw": "http://localhost:3000/api/rag/eval",
-          "protocol": "http",
-          "host": ["localhost"],
-          "port": "3000",
-          "path": ["api", "rag", "eval"]
-        }
-      }
-    },
-    {
-      "name": "Error Test - Missing prompt",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json",
-            "type": "text"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"model\": \"gpt-4o-mini\"\n}"
-        },
-        "url": {
-          "raw": "http://localhost:3000/api/llm/eval",
-          "protocol": "http",
-          "host": ["localhost"],
-          "port": "3000",
-          "path": ["api", "llm", "eval"]
-        }
-      }
-    },
-    {
-      "name": "Error Test - Missing query",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json",
-            "type": "text"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{}"
-        },
-        "url": {
-          "raw": "http://localhost:3000/api/rag/eval",
-          "protocol": "http",
-          "host": ["localhost"],
-          "port": "3000",
-          "path": ["api", "rag", "eval"]
-        }
-      }
+      ]
     }
   ]
 }
